@@ -1069,7 +1069,8 @@ function TeacherDialog({ value, onClose }: { value: Teacher | "new"; onClose: ()
               ))}
             </datalist>
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          {/* caselle allineate in basso: sul telefono l’etichetta lunga va a capo */}
+          <div className="grid grid-cols-2 items-end gap-3">
             <Field label={role === "potenziamento" ? "Ore settimanali" : "Ore cattedra"}>
               <Input type="number" min={0} value={weeklyHours} onChange={(e) => setWeeklyHours(e.target.value)} />
             </Field>

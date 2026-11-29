@@ -585,7 +585,8 @@ function OrarioPage() {
 
       {view === "class" && (
         <ScrollGrid unit={["Giorno", "Giorni"]}>
-          <table className="w-full min-w-[640px] border-collapse text-sm">
+          {/* da 1280 px in su le colonne dei giorni sono larghe uguali; sotto, si adattano al testo */}
+          <table className="w-full min-w-[640px] border-collapse text-sm xl:table-fixed">
             <thead>
               <tr className="border-b border-border text-left text-[12px] text-muted-foreground">
                 <th className={cn(STICKY_COL, "w-24 px-3 py-2 font-medium")}>Ora</th>
@@ -616,7 +617,7 @@ function OrarioPage() {
                           type="button"
                           onClick={() => setCellEdit({ day: d, periodId: p.id, classId })}
                           className={cn(
-                            "flex min-h-16 w-full flex-col rounded-md px-2 py-1.5 text-left hover:bg-muted",
+                            "flex min-h-16 w-full flex-col rounded-md px-2 py-1.5 text-left break-words hover:bg-muted",
                             tc.className,
                           )}
                           style={tc.style}
@@ -653,7 +654,8 @@ function OrarioPage() {
 
       {view === "teacher" && (
         <ScrollGrid unit={["Giorno", "Giorni"]}>
-          <table className="w-full min-w-[640px] border-collapse text-sm">
+          {/* da 1280 px in su le colonne dei giorni sono larghe uguali; sotto, si adattano al testo */}
+          <table className="w-full min-w-[640px] border-collapse text-sm xl:table-fixed">
             <thead>
               <tr className="border-b border-border text-left text-[12px] text-muted-foreground">
                 <th className={cn(STICKY_COL, "w-24 px-3 py-2 font-medium")}>Ora</th>
@@ -748,7 +750,7 @@ function OrarioPage() {
                           type="button"
                           onClick={() => setTeacherEdit({ day: d, periodId: p.id, teacherId })}
                           className={cn(
-                            "flex min-h-16 w-full flex-col rounded-md px-2 py-1.5 text-left hover:bg-muted",
+                            "flex min-h-16 w-full flex-col rounded-md px-2 py-1.5 text-left break-words hover:bg-muted",
                             tc.className,
                             away?.progetto && "bg-warning-soft",
                           )}

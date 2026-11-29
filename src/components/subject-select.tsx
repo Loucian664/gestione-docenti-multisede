@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ACTIVITY_SUBJECTS, CURRICULAR_SUBJECTS, SUBJECTS } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const CHEVRON = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="12" height="8" fill="none"><path d="M1 1.5 6 6.5 11 1.5" stroke="%236b6458" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>')}")`;
+const CHEVRON = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="12" height="8" fill="none"><path d="M1 1.5 6 6.5 11 1.5" stroke="#6b6458" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>')}")`;
 
 export function SubjectSelect({
   value,
