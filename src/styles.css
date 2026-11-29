@@ -126,6 +126,12 @@
     color-scheme: dark;
   }
 
+  /* l'elenco che si apre da una casella a tendina: colori del tema, mai testo chiaro su fondo bianco */
+  select option {
+    background-color: var(--color-card);
+    color: var(--color-foreground);
+  }
+
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;

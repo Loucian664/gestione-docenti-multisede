@@ -28,6 +28,11 @@ import { substituteElsewhere } from "@/lib/sedi";
 
 const GROUPS: { bucket: SubstituteBucket | SubstituteBucket[]; title: string; hint: string }[] = [
   {
+    bucket: "uscita",
+    title: "Classe in uscita didattica",
+    hint: "In quest’ora la sua classe è fuori: è a scuola senza lezione.",
+  },
+  {
     bucket: "disp",
     title: "A disposizione",
     hint: "Rientra nell’orario di servizio: non è un’ora eccedente.",
@@ -45,7 +50,7 @@ const GROUPS: { bucket: SubstituteBucket | SubstituteBucket[]; title: string; hi
   {
     bucket: "sostegno-libera",
     title: "Sostegno libero",
-    hint: "La sua classe non è presente in quest’ora (ingresso posticipato o uscita anticipata).",
+    hint: "La sua classe non è presente in quest’ora (ingresso posticipato, uscita anticipata o uscita didattica).",
   },
   {
     bucket: "pre-post",
@@ -245,7 +250,9 @@ export function AssignSheet({
           </SheetTitle>
           <SheetDescription>
             {need.slot.subject}
-            {absent ? ` — assente ${teacherName(absent)}` : ""}
+            {absent
+              ? ` — ${need.absence.reason === "uscita_didattica" ? "in uscita didattica" : "assente"} ${teacherName(absent)}`
+              : ""}
             {` · ${countOf(ranked.length, "docente", "docenti")} in elenco`}
           </SheetDescription>
         </SheetHeader>

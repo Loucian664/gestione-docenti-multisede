@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { autoAssignPlan, classShifts, coverageNeeds, groupSubjectChoices, eccedenteLines, isCovered, rankSubstitutes, type CoverageNeed } from "./coverage.ts";
+import { absencesByReason, autoAssignPlan, classShifts, coverageNeeds, groupSubjectChoices, eccedenteLines, isCovered, rankSubstitutes, type CoverageNeed } from "./coverage.ts";
 import { assemblySummary, dailySheetText, eccedenteXlsx } from "./export.ts";
 import type { PersistedData, Teacher, TimetableSlot } from "./types.ts";
 
@@ -790,5 +790,72 @@ describe("riepilogo: classe divisa", () => {
     assert.match(p1, /\|  classe divisa$/);
     assert.doesNotMatch(p1, /copre/);
     assert.match(p2, /\|  copre Cerri/);
+  });
+});
+
+describe("uscita didattica", () => {
+  const date = "2026-09-07";
+  const fixture = () =>
+    data({
+      selectedDate: date,
+      classes: [
+        { id: "c-1A", name: "1ª A", grade: 1, section: "A", students: 18, tempo: "TN" },
+        { id: "c-2A", name: "2ª A", grade: 2, section: "A", students: 20, tempo: "TN" },
+        { id: "c-3A", name: "3ª A", grade: 3, section: "A", students: 20, tempo: "TN" },
+      ],
+      teachers: [teacher("t-acc", "Guida"), teacher("t-free", "Libero"), teacher("t-busy", "Occupato")],
+      slots: [
+        // l'accompagnatore: 1ª ora nella classe in uscita, 2ª ora in un'altra classe
+        slot("c-3A", "p1", "t-acc"),
+        slot("c-1A", "p2", "t-acc"),
+        // chi avrebbe avuto lezione nella classe in uscita
+        slot("c-3A", "p2", "t-free"),
+        slot("c-2A", "p2", "t-busy"),
+      ],
+      absences: [
+        {
+          id: "u1",
+          teacherId: "t-acc",
+          dateFrom: date,
+          dateTo: date,
+          reason: "uscita_didattica" as const,
+          notes: "",
+          allDay: false,
+          periodIds: ["p1", "p2", "p3"],
+          classIds: ["c-3A"],
+        },
+      ],
+    });
+
+  it("le lezioni della classe in uscita non vanno coperte; le altre ore dell'accompagnatore sì", () => {
+    const needs = coverageNeeds(fixture(), date);
+    assert.deepEqual(
+      needs.map((n) => `${n.slot.classId}/${n.slot.periodId}`),
+      ["c-1A/p2"],
+    );
+  });
+
+  it("chi avrebbe avuto lezione nella classe in uscita è proposto per primo e assegnato in automatico", () => {
+    const d = fixture();
+    const ranked = rankSubstitutes(d, needFor(d));
+    assert.equal(ranked[0]?.teacher.id, "t-free");
+    assert.equal(ranked[0]?.bucket, "uscita");
+    assert.equal(ranked.find((r) => r.teacher.id === "t-busy")?.bucket === "uscita", false);
+    const plan = autoAssignPlan(d, date);
+    assert.equal(plan.length, 1);
+    assert.equal(plan[0].substituteId, "t-free");
+  });
+
+  it("l'uscita non conta tra le assenze del report", () => {
+    const rows = absencesByReason(fixture(), date, date);
+    assert.equal(rows.find((r) => r.teacherId === "t-acc")?.total ?? 0, 0);
+  });
+
+  it("il riepilogo dice chi accompagna quali classi, e l'accompagnatore risulta «in uscita»", () => {
+    const d = fixture();
+    const lines = dailySheetText(d, date, coverageNeeds(d, date)).split("\n");
+    assert.equal(lines[1], "1ª–3ª ORA  -  3A  |  uscita didattica con Guida");
+    assert.equal(lines[2], "");
+    assert.match(lines.find((l) => l.startsWith("2ª ORA"))!, /\|  in uscita Guida  \|  DA COPRIRE|\|  in uscita Guida  \|  copre/);
   });
 });

@@ -17,10 +17,11 @@ import {
   teacherShort,
   teacherSurname,
   teacherSlotAt,
+  outingsOnDate,
 } from "./coverage";
 import { allTeachers, findAnyTeacher } from "./replace-teacher";
 import { formatItDate, formatLong } from "./dates";
-import { ABSENCE_REASONS, dayNameUpper, DAY_SHORT, SUBSTITUTION_TYPES, type DayOfWeek, type PersistedData } from "./types";
+import { dayNameUpper, DAY_SHORT, REPORT_REASONS, SUBSTITUTION_TYPES, type DayOfWeek, type PersistedData } from "./types";
 import { hourMark, isMensaLesson, isMensaPeriod, isRestrictedTpPeriod, visiblePeriods } from "./periods";
 import { teacherSheetName } from "./teacher-print";
 import { classCellLesson, sideMark } from "./class-grid";
@@ -383,7 +384,9 @@ export async function bachecaJpeg(data: PersistedData, date: string): Promise<Bl
   const groups = data.settings.periods
     .map((p) => ({ period: p, items: openNeeds.filter((n) => n.slot.periodId === p.id) }))
     .filter((g) => g.items.length > 0);
-  const bodyRows = applied.length + groups.reduce((n, g) => n + 1 + g.items.length, 0);
+  const outings = outingsOnDate(data, date);
+  const bodyRows =
+    (outings.length > 0 ? 1 + outings.length : 0) + applied.length + groups.reduce((n, g) => n + 1 + g.items.length, 0);
   const height = Math.max(640, pad + 100 + bodyRows * rowH + pad);
 
   const canvas = document.createElement("canvas");
@@ -405,6 +408,22 @@ export async function bachecaJpeg(data: PersistedData, date: string): Promise<Bl
   ctx.fillText(dayTitle.charAt(0).toUpperCase() + dayTitle.slice(1), pad, 78);
 
   let y = 140;
+  if (outings.length > 0) {
+    ctx.fillStyle = GREEN;
+    ctx.font = "600 16px Fraunces, Georgia, serif";
+    ctx.fillText("Uscita didattica", pad, y);
+    y += 28;
+    for (const o of outings) {
+      ctx.fillStyle = INK;
+      ctx.font = "600 16px 'Source Sans 3', system-ui, sans-serif";
+      ctx.fillText(`${o.classes.join(", ") || "?"}  ·  ${o.hours === "intera giornata" ? "intera giornata" : `${o.hours} ora`}`, pad, y);
+      ctx.fillStyle = MUTED;
+      ctx.font = "500 14px 'Source Sans 3', system-ui, sans-serif";
+      ctx.fillText(`Accompagna ${o.teacher}`, pad, y + 22);
+      y += rowH - 8;
+    }
+    y += 12;
+  }
   if (applied.length > 0) {
     ctx.fillStyle = GREEN;
     ctx.font = "600 16px Fraunces, Georgia, serif";
@@ -429,6 +448,7 @@ export async function bachecaJpeg(data: PersistedData, date: string): Promise<Bl
     y += 12;
   }
   if (groups.length === 0 && applied.length === 0) {
+    if (outings.length > 0) y += 8;
     ctx.fillStyle = MUTED;
     ctx.font = "500 18px 'Source Sans 3', system-ui, sans-serif";
     ctx.fillText("Nessuna ora da coprire.", pad, y);
@@ -445,7 +465,11 @@ export async function bachecaJpeg(data: PersistedData, date: string): Promise<Bl
       const absent = findAnyTeacher(data, n.absence.teacherId);
       const absentName = absent ? teacherSurname(absent, allTeachers(data)) : "—";
       const absentLabel =
-        n.absence.reason === "assemblea_sindacale" ? `${absentName} (assemblea)` : absentName;
+        n.absence.reason === "assemblea_sindacale"
+          ? `Assente ${absentName} (assemblea)`
+          : n.absence.reason === "uscita_didattica"
+            ? `In uscita ${absentName}`
+            : `Assente ${absentName}`;
       const sub = findAnyTeacher(data, n.substitution?.substituteId);
       const copre =
         n.substitution?.type === "divisione"
@@ -465,7 +489,7 @@ export async function bachecaJpeg(data: PersistedData, date: string): Promise<Bl
       // «Classe divisa» da sola: «Copre classe divisa» non è italiano
       const verdict = n.substitution?.type === "divisione" ? "Classe divisa" : `Copre ${copre}${tipo ? ` (${tipo})` : ""}`;
       ctx.fillText(
-        `Assente ${absentLabel}   →   ${verdict}`,
+        `${absentLabel}   →   ${verdict}`,
         pad,
         y + 22,
       );
@@ -531,7 +555,7 @@ export async function reportJpeg(data: PersistedData, from: string, to: string):
     return {
       title: t ? teacherShort(t, data.teachers) : r.teacherId,
       cells: [
-        ...ABSENCE_REASONS.map((x) => (isHourReason(x.value) ? formatHours(r.minutes[x.value]) : String(r.byReason[x.value]))),
+        ...REPORT_REASONS.map((x) => (isHourReason(x.value) ? formatHours(r.minutes[x.value]) : String(r.byReason[x.value]))),
         String(r.total),
       ],
     };
@@ -541,7 +565,7 @@ export async function reportJpeg(data: PersistedData, from: string, to: string):
     title: "Assenze per motivo",
     corner: "Docente",
     columns: [
-      ...ABSENCE_REASONS.map((x) => ({ title: `${REASON_SHORT[x.value] ?? x.label}${isHourReason(x.value) ? " (h)" : ""}` })),
+      ...REPORT_REASONS.map((x) => ({ title: `${REASON_SHORT[x.value] ?? x.label}${isHourReason(x.value) ? " (h)" : ""}` })),
       { title: "Gg." },
     ],
     rows: absRows,

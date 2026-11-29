@@ -28,7 +28,7 @@ export function SubjectSelect({
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex h-11 w-full min-w-0 items-center rounded-md border border-input bg-card bg-[length:12px] bg-[right_12px_center] bg-no-repeat px-3 pr-9 text-left text-base text-foreground shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 sm:h-10 sm:text-sm"
+        className="flex h-11 w-full min-w-0 items-center rounded-md border border-input bg-card bg-size-[12px] bg-position-[right_12px_center] bg-no-repeat px-3 pr-9 text-left text-base text-foreground shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 sm:h-10 sm:text-sm"
         style={{ backgroundImage: CHEVRON }}
       >
         <span className={cn("min-w-0 flex-1 overflow-visible whitespace-normal break-words leading-tight", !value && "text-ink-faint")}>

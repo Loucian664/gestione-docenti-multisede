@@ -10,7 +10,7 @@ import type {
 } from "./types";
 import { ABSENCE_REASONS } from "./types";
 import { dateInRange, eachIsoInRange, isWeekend, monthRange, toSchoolDay } from "./dates";
-import { findAnyTeacher } from "./replace-teacher";
+import { allTeachers, findAnyTeacher } from "./replace-teacher";
 import { isMensaPeriod } from "./periods";
 import { subjectParts } from "./subject-groups";
 
@@ -82,11 +82,106 @@ export function isTeacherAbsent(
   });
 }
 
+/** L'assenza del docente in quell'ora (la prima, se sono più d'una). */
+export function absenceAt(
+  data: PersistedData,
+  teacherId: string,
+  date: string,
+  periodId: string,
+): Absence | undefined {
+  return absencesOnDate(data, date).find(
+    (a) => a.teacherId === teacherId && (a.allDay || a.periodIds.includes(periodId)),
+  );
+}
+
+export interface OutingRow {
+  absence: Absence;
+  /** cognome del docente accompagnatore */
+  teacher: string;
+  /** classi in uscita, per nome */
+  classes: string[];
+  /** «1ª–4ª», «2ª, 4ª» oppure «intera giornata» */
+  hours: string;
+  /** indice della prima ora, per ordinare */
+  sort: number;
+}
+
+/** Le uscite didattiche del giorno, per il riepilogo e la bacheca. */
+export function outingsOnDate(data: PersistedData, date: string): OutingRow[] {
+  const all = allTeachers(data);
+  return absencesOnDate(data, date)
+    .filter((a) => a.reason === "uscita_didattica")
+    .map((a) => {
+      const t = findAnyTeacher(data, a.teacherId);
+      const classes = (a.classIds ?? [])
+        .map((id) => data.classes.find((c) => c.id === id)?.name)
+        .filter((n): n is string => !!n)
+        .sort((x, y) => x.localeCompare(y, "it"));
+      const periods = data.settings.periods
+        .filter((p) => a.periodIds.includes(p.id))
+        .sort((x, y) => x.index - y.index);
+      const mark = (label: string) => label.match(/\d+ª/)?.[0] ?? label;
+      // ore consecutive come intervallo, altrimenti elencate
+      const consecutive = periods.every((p, i) => i === 0 || p.index === periods[i - 1].index + 1);
+      const marks = periods.map((p) => mark(p.label));
+      const hours = a.allDay || marks.length === 0
+        ? "intera giornata"
+        : marks.length === 1
+          ? marks[0]
+          : consecutive
+            ? `${marks[0]}–${marks[marks.length - 1]}`
+            : marks.join(", ");
+      return {
+        absence: a,
+        teacher: t ? teacherSurname(t, all) : "?",
+        classes,
+        hours,
+        sort: a.allDay ? -1 : (periods[0]?.index ?? 0),
+      };
+    })
+    .sort((x, y) => x.sort - y.sort || (x.classes[0] ?? "").localeCompare(y.classes[0] ?? "", "it"));
+}
+
+/** «Uscita didattica con 3A, 3B»; per gli altri motivi solo il nome del motivo. */
+export function absenceReasonText(data: PersistedData, a: Absence): string {
+  const label = ABSENCE_REASONS.find((r) => r.value === a.reason)?.label ?? "Assenza";
+  if (a.reason !== "uscita_didattica") return label;
+  const names = (a.classIds ?? [])
+    .map((id) => data.classes.find((c) => c.id === id)?.name)
+    .filter((n): n is string => !!n)
+    .sort((x, y) => x.localeCompare(y, "it"));
+  return names.length > 0 ? `${label} con ${names.join(", ")}` : label;
+}
+
+/**
+ * «Uscita didattica»: le classi fuori da scuola in quell'ora, ognuna con l'uscita che la porta fuori. Le loro
+ * lezioni non si coprono e chi le avrebbe tenute è libero per le sostituzioni.
+ */
+export function classesOutAt(data: PersistedData, date: string, periodId: string): Map<string, Absence> {
+  const out = new Map<string, Absence>();
+  for (const a of absencesOnDate(data, date)) {
+    if (a.reason !== "uscita_didattica") continue;
+    if (!a.allDay && !a.periodIds.includes(periodId)) continue;
+    for (const id of a.classIds ?? []) if (!out.has(id)) out.set(id, a);
+  }
+  return out;
+}
+
 export function coverageNeeds(data: PersistedData, date: string): CoverageNeed[] {
   const day = toSchoolDay(date);
   if (!day || !data.settings.days.includes(day)) return [];
   const absences = absencesOnDate(data, date);
   const needs: CoverageNeed[] = [];
+  // classi in uscita didattica, per ora: le loro lezioni non si coprono
+  const outByPeriod = new Map<string, Map<string, Absence>>();
+  const isOut = (slot: TimetableSlot) => {
+    let out = outByPeriod.get(slot.periodId);
+    if (!out) {
+      out = classesOutAt(data, date, slot.periodId);
+      outByPeriod.set(slot.periodId, out);
+    }
+    return out.has(slot.classId);
+  };
 
   for (const absence of absences) {
     // chi non è più in servizio: le sue ore sono quelle della scheda passata a chi l'ha sostituito
@@ -97,7 +192,7 @@ export function coverageNeeds(data: PersistedData, date: string): CoverageNeed[]
     const slots = data.slots.filter((s) => {
       if (s.day !== day || s.teacherId !== owner) return false;
       if (!absence.allDay && !absence.periodIds.includes(s.periodId)) return false;
-      return true;
+      return !isOut(s);
     });
     for (const slot of slots) {
       const substitution =
@@ -308,6 +403,8 @@ export function classShifts(data: PersistedData, date: string): ClassShift[] {
 }
 
 export type SubstituteBucket =
+  /** la sua classe è in uscita didattica: a scuola senza lezione */
+  | "uscita"
   | "disp"
   | "buco"
   | "sostegno-qui"
@@ -432,8 +529,12 @@ export function freeTeachers(
 ): Teacher[] {
   const day = toSchoolDay(date);
   if (!day) return [];
+  // chi ha lezione in una classe in uscita didattica è libero
+  const out = classesOutAt(data, date, periodId);
   const busy = new Set(
-    data.slots.filter((s) => s.day === day && s.periodId === periodId).map((s) => s.teacherId),
+    data.slots
+      .filter((s) => s.day === day && s.periodId === periodId && !out.has(s.classId))
+      .map((s) => s.teacherId),
   );
   const covering = new Set(
     data.substitutions
@@ -535,6 +636,7 @@ function isPotenziamentoSlot(teacher: Teacher, slot: TimetableSlot | undefined):
 }
 
 const BUCKET_ORDER: Record<SubstituteBucket, number> = {
+  uscita: -2,
   disp: -1,
   buco: 0,
   "sostegno-qui": 1,
@@ -578,6 +680,9 @@ export function rankSubstitutes(
     if (!shift.needs.some((n) => n.slot.periodId === need.slot.periodId)) continue;
     skipped.set(shift.classId, shift.phrase);
   }
+  // classi in uscita didattica in quest'ora: chi vi avrebbe avuto lezione è libero
+  const outHere = classesOutAt(data, need.date, need.slot.periodId);
+  for (const classId of outHere.keys()) if (!skipped.has(classId)) skipped.set(classId, "in uscita didattica");
 
   const idx = periodIndex(data, need.slot.periodId);
   // chi sostituisce già in un'altra classe in quest'ora (nella stessa classe non conta: è la stessa ora da coprire)
@@ -625,11 +730,12 @@ export function rankSubstitutes(
       let bucket: SubstituteBucket;
       let busyLabel: string | undefined;
 
-      if (isTeacherAbsent(data, teacher.id, need.date, need.slot.periodId)) {
+      const ownAbsence = absenceAt(data, teacher.id, need.date, need.slot.periodId);
+      if (ownAbsence) {
         bucket = "non-in-sede";
         onSite = false;
         score -= 80;
-        reasons.push("Assente");
+        reasons.push(ownAbsence.reason === "uscita_didattica" ? "In uscita didattica" : "Assente");
         inferredType = "eccedente";
       } else if (awayAt(teacher, day, need.slot.periodId)) {
         bucket = "altrove";
@@ -672,6 +778,13 @@ export function rankSubstitutes(
         } else {
           reasons.push(presence.label);
         }
+      } else if (occupyingElse && outHere.has(occupation!.classId)) {
+        // la sua classe è in uscita didattica: è a scuola senza lezione
+        onSite = true;
+        bucket = "uscita";
+        score += 90;
+        reasons.push(`Libero: ${clsElse?.name ?? "la sua classe"} in uscita didattica`);
+        inferredType = teacher.role === "potenziamento" ? "potenziamento" : "disposizione";
       } else if (occupyingHere) {
         onSite = true;
         bucket = "in-sede";
@@ -847,7 +960,8 @@ export function autoAssignPlan(data: PersistedData, date: string, elsewhere?: El
         !r.alreadyCovering &&
         !r.travel &&
         r.teacher.role !== "sostegno" &&
-        (r.bucket === "disp" ||
+        (r.bucket === "uscita" ||
+          r.bucket === "disp" ||
           r.bucket === "buco" ||
           r.bucket === "pre-post" ||
           r.bucket === "potenziamento" ||
@@ -1172,6 +1286,8 @@ export function absencesByReason(data: PersistedData, from: string, to: string):
       if (!isWeekend(iso, schoolDays)) n += 1;
     }
     if (n === 0) continue;
+    // l'uscita didattica non è un'assenza: il docente è in servizio
+    if (a.reason === "uscita_didattica") continue;
     const key = ABSENCE_REASONS.some((r) => r.value === a.reason) ? a.reason : "altro";
     row.byReason[key] += n;
     if (isHourReason(key)) {

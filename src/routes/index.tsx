@@ -12,6 +12,7 @@ import {
   Share2,
   Images as ImageIcon,
   FileText,
+  Trash2,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -29,6 +30,7 @@ import {
 import { useAppStore, snapshot } from "@/lib/store";
 import { officialData } from "@/lib/saved-timetables";
 import {
+  absenceReasonText,
   autoAssignPlan,
   classShifts,
   coverageNeeds,
@@ -48,7 +50,7 @@ import { copyText, shareOrSaveFile, shareJpeg, toastSave, openPdfTab } from "@/l
 import { textToPdf } from "@/lib/pdf";
 import { bachecaJpeg } from "@/lib/sheet-image";
 import { formatDayMonth, formatMedium, formatLong, isWeekend, shiftSchoolDay, weekDaysIso, toSchoolDay, todayIso } from "@/lib/dates";
-import { ABSENCE_REASONS, DAY_SHORT, SUBSTITUTION_TYPES } from "@/lib/types";
+import { DAY_SHORT, SUBSTITUTION_TYPES, type Absence } from "@/lib/types";
 import { toast } from "sonner";
 import { cn, countOf } from "@/lib/utils";
 
@@ -92,6 +94,19 @@ function OggiPage() {
   const className = (id: string) => data.classes.find((c) => c.id === id)?.name ?? "altra classe";
 
   const [absenceOpen, setAbsenceOpen] = useState(false);
+  // assenza aperta da «Docenti assenti» per modificarla; null = nuova assenza
+  const [editing, setEditing] = useState<Absence | null>(null);
+
+  /** Elimina subito; per 8 secondi «Annulla» rimette l'assenza e le sue coperture com'erano (come in Assenze). */
+  function removeWithUndo(a: Absence) {
+    const removed = store.removeAbsence(a.id);
+    if (!removed) return;
+    const t = findAnyTeacher(data, a.teacherId);
+    toast(`Assenza di ${t ? teacherName(t) : "un docente rimosso"} eliminata`, {
+      duration: 8000,
+      action: { label: "Annulla", onClick: () => store.restoreAbsence(removed) },
+    });
+  }
   const [assignNeed, setAssignNeed] = useState<CoverageNeed | null>(null);
   const [pdf, setPdf] = useState<{ url: string; name: string; text: string } | null>(null);
 
@@ -502,22 +517,42 @@ function OggiPage() {
           <ul className="flex flex-col gap-2">
             {absences.map((a) => {
               const t = findAnyTeacher(data, a.teacherId);
-              const reason = ABSENCE_REASONS.find((r) => r.value === a.reason)?.label;
+              const reason = absenceReasonText(data, a);
               return (
-                <li key={a.id} className="paper-panel flex items-center justify-between gap-3 rounded-lg px-4 py-3">
-                  <div className="min-w-0">
-                    <p className="font-medium">{t ? teacherName(t) : a.teacherId}</p>
-                    <p className="text-[13px] text-muted-foreground">
-                      {reason}
-                      {a.allDay ? " · giornata intera" : ` · ${countOf(a.periodIds.length, "ora", "ore")}`}
-                    </p>
-                    {a.dateFrom !== a.dateTo && (
-                      <p className="text-[13px] text-muted-foreground">fino a {formatMedium(a.dateTo)}</p>
-                    )}
-                  </div>
-                  <Badge variant="warning" className="shrink-0 whitespace-nowrap">
-                    {t ? teacherShort(t, allTeachers(data)) : ""}
-                  </Badge>
+                <li key={a.id} className="paper-panel flex items-center gap-1 rounded-lg pr-2">
+                  {/* un tocco sulla riga apre la stessa finestra di Assenze → Elenco, per modificarla */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditing(a);
+                      setAbsenceOpen(true);
+                    }}
+                    className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-lg py-3 pl-4 text-left"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium">{t ? teacherName(t) : a.teacherId}</p>
+                      <p className="text-[13px] text-muted-foreground">
+                        {reason}
+                        {a.allDay ? " · giornata intera" : ` · ${countOf(a.periodIds.length, "ora", "ore")}`}
+                      </p>
+                      {a.dateFrom !== a.dateTo && (
+                        <p className="text-[13px] text-muted-foreground">fino a {formatMedium(a.dateTo)}</p>
+                      )}
+                    </div>
+                    <Badge variant="warning" className="shrink-0 whitespace-nowrap">
+                      {t ? teacherShort(t, allTeachers(data)) : ""}
+                    </Badge>
+                  </button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label="Elimina"
+                    className="shrink-0 text-destructive/80 hover:bg-danger-soft hover:text-destructive"
+                    onClick={() => removeWithUndo(a)}
+                  >
+                    <Trash2 className="sm:hidden" aria-hidden />
+                    <span className="hidden sm:inline">Elimina</span>
+                  </Button>
                 </li>
               );
             })}
@@ -585,7 +620,9 @@ function OggiPage() {
                       </div>
                       <p className="mt-1 text-[13px] text-muted-foreground">{n.slot.subject}</p>
                       <p className="mt-3 text-sm">
-                        <span className="text-muted-foreground">Assente </span>
+                        <span className="text-muted-foreground">
+                          {n.absence.reason === "uscita_didattica" ? "In uscita " : "Assente "}
+                        </span>
                         {absent ? teacherShort(absent, allTeachers(data)) : "—"}
                       </p>
                       {shift ? (
@@ -655,7 +692,15 @@ function OggiPage() {
         </DialogContent>
       </Dialog>
 
-      <AbsenceDialog open={absenceOpen} onOpenChange={setAbsenceOpen} />
+      <AbsenceDialog
+        key={editing?.id ?? "new"}
+        open={absenceOpen}
+        initial={editing}
+        onOpenChange={(v) => {
+          setAbsenceOpen(v);
+          if (!v) setEditing(null);
+        }}
+      />
       <AssignSheet key={assignNeed?.key ?? "chiuso"} need={assignNeed} onClose={() => setAssignNeed(null)} />
     </div>
   );

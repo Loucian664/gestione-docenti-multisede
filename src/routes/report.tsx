@@ -28,7 +28,7 @@ import { reportXlsx, eccedenteXlsx, eccedentePdf, orarioDownloadName, schoolFile
 import { shareOrSaveFile, shareJpeg, toastSave, openPdfTab } from "@/lib/share-file";
 import { jpegBlobToPdf } from "@/lib/pdf";
 import { reportJpeg } from "@/lib/sheet-image";
-import { ABSENCE_REASONS, type AbsenceReason } from "@/lib/types";
+import { REPORT_REASONS, type AbsenceReason } from "@/lib/types";
 import { Download, Images as ImageIcon, FileText } from "lucide-react";
 import { toast } from "sonner";
 
@@ -142,7 +142,7 @@ function ReportPage() {
       ? (yearAbsenceRows.find((r) => r.teacherId === teacherId)?.minutes[reason] ?? 0)
       : spanMinutes(personReasonSpans(data, teacherId, reason, yearRange.from, yearRange.to));
   const yearStatCards = [
-    ...ABSENCE_REASONS.map((reason) => ({
+    ...REPORT_REASONS.map((reason) => ({
       key: reason.value,
       label: isHourReason(reason.value) ? `${REASON_CARD[reason.value] ?? reason.label} (ore)` : REASON_CARD[reason.value] ?? reason.label,
       n: yearAbsenceRows.reduce((n, row) => n + (reasonValue(row, reason.value) ?? 0), 0),
@@ -330,7 +330,7 @@ function ReportPage() {
             <thead>
               <tr className="border-b border-border text-left text-[12px] text-muted-foreground">
                 <th className="px-4 py-2 font-medium">Docente</th>
-                {ABSENCE_REASONS.map((r) => (
+                {REPORT_REASONS.map((r) => (
                   <th key={r.value} className="px-3 py-2 font-medium">
                     {REASON_COL[r.value] ?? r.label}
                     {isHourReason(r.value) ? " (ore)" : ""}
@@ -348,7 +348,7 @@ function ReportPage() {
                     <td className="px-4 py-2.5 font-medium">
                       {t.lastName} {t.firstName}
                     </td>
-                    {ABSENCE_REASONS.map((r) => (
+                    {REPORT_REASONS.map((r) => (
                       <ReasonCell key={r.value} row={row} reason={r.value} />
                     ))}
                     <td className={row.total ? "px-3 py-2.5 tabular-nums font-semibold" : "px-3 py-2.5 tabular-nums text-muted-foreground/55"}>{row.total}</td>
@@ -459,7 +459,7 @@ function ReportPage() {
             <thead>
               <tr className="border-b border-border text-left text-[12px] text-muted-foreground">
                 <th className="px-4 py-2 font-medium">Docente</th>
-                {ABSENCE_REASONS.map((r) => (
+                {REPORT_REASONS.map((r) => (
                   <th key={r.value} className="px-3 py-2 font-medium">
                     {REASON_COL[r.value] ?? r.label}
                     {isHourReason(r.value) ? " (ore)" : ""}
@@ -477,7 +477,7 @@ function ReportPage() {
                     <td className="px-4 py-2.5 font-medium">
                       {t.lastName} {t.firstName}
                     </td>
-                    {ABSENCE_REASONS.map((r) => (
+                    {REPORT_REASONS.map((r) => (
                       <ReasonCell key={r.value} row={row} reason={r.value} yearMinutes={yearMinutes} />
                     ))}
                     <td className={row.total ? "px-3 py-2.5 tabular-nums font-semibold" : "px-3 py-2.5 tabular-nums text-muted-foreground/55"}>{row.total}</td>

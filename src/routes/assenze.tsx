@@ -7,10 +7,10 @@ import { Tabs } from "@/components/ui/tabs";
 import { AbsenceDialog } from "@/components/absence-dialog";
 import { useAppStore, snapshot } from "@/lib/store";
 import { officialData } from "@/lib/saved-timetables";
-import { dayCoverage, isCovered, teacherName, teacherShort } from "@/lib/coverage";
+import { absenceReasonText, dayCoverage, isCovered, teacherName, teacherShort } from "@/lib/coverage";
 import { allTeachers, findAnyTeacher } from "@/lib/replace-teacher";
 import { substituteElsewhere } from "@/lib/sedi";
-import { ABSENCE_REASONS, type Absence, type Period } from "@/lib/types";
+import { type Absence, type Period } from "@/lib/types";
 import {
   formatDayMonth,
   formatItFileDate,
@@ -357,7 +357,7 @@ function AssenzePage() {
                         <div className="min-w-0">
                           <p className="text-sm font-medium">{name}</p>
                           <p className="text-[12px] text-muted-foreground">
-                            {ABSENCE_REASONS.find((r) => r.value === a.reason)?.label ?? "Assenza"}
+                            {absenceReasonText(data, a)}
                             {" · "}
                             {a.allDay ? "tutto il giorno" : hoursText(a.periodIds, data.settings.periods)}
                             {a.dateFrom !== a.dateTo ? ` · dal ${formatMedium(a.dateFrom)} al ${formatMedium(a.dateTo)}` : ""}
@@ -404,7 +404,7 @@ function AssenzePage() {
           <ul className="flex flex-col gap-2">
             {list.map((a) => {
               const t = findAnyTeacher(data, a.teacherId);
-              const reason = ABSENCE_REASONS.find((r) => r.value === a.reason)?.label;
+              const reason = absenceReasonText(data, a);
               return (
                 <li key={a.id} className="paper-panel flex items-center gap-1 rounded-xl pr-2">
                   <button

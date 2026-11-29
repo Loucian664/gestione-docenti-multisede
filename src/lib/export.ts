@@ -1,8 +1,8 @@
 import { eachIsoInRange, formatDayMonth, formatDayName, formatItDate, formatItFileDate, formatLong, isWeekend, todayIso, toSchoolDay } from "./dates";
-import { coverageNeeds, isCovered, isShiftType, classShifts, eccedenteLines, teacherName, teacherSurname, absencesByReason, absencesOnDate, hasAbsences, isHourReason, decimalHours, type CoverageNeed, type ClassShift } from "./coverage";
+import { coverageNeeds, isCovered, isShiftType, classShifts, eccedenteLines, teacherName, teacherSurname, absencesByReason, absencesOnDate, outingsOnDate, hasAbsences, isHourReason, decimalHours, type CoverageNeed, type ClassShift } from "./coverage";
 import { allTeachers, findAnyTeacher } from "./replace-teacher";
 import type { PersistedData, SubstitutionType } from "./types";
-import { ABSENCE_REASONS, SUBSTITUTION_TYPES } from "./types";
+import { ABSENCE_REASONS, REPORT_REASONS, SUBSTITUTION_TYPES } from "./types";
 import { classTimetableSheet, XLSX_S } from "./class-grid";
 import { trialFileTag } from "./saved-timetables";
 import { xlsxFile, xlsxSpecFile, xlsxWorkbookFile, XLSX_GRID_DAY, XLSX_GRID_TEXT, type XlsxCellInput } from "./xlsx";
@@ -290,12 +290,12 @@ export function reportXlsx(
   }
   rows.push([]);
   rows.push(["Assenze per motivo (giorni scolastici; assemblea sindacale e permessi brevi in ore)"]);
-  rows.push(["Docente", ...ABSENCE_REASONS.map((r) => (isHourReason(r.value) ? `${r.label} (ore)` : r.label)), "Giorni"]);
+  rows.push(["Docente", ...REPORT_REASONS.map((r) => (isHourReason(r.value) ? `${r.label} (ore)` : r.label)), "Giorni"]);
   for (const row of absencesByReason(data, from, to).filter(hasAbsences)) {
     const t = findTeacher(data, row.teacherId);
     rows.push([
       t ? teacherName(t) : row.teacherId,
-      ...ABSENCE_REASONS.map((r) => (isHourReason(r.value) ? decimalHours(row.minutes[r.value]) : row.byReason[r.value])),
+      ...REPORT_REASONS.map((r) => (isHourReason(r.value) ? decimalHours(row.minutes[r.value]) : row.byReason[r.value])),
       row.total,
     ]);
   }
@@ -401,8 +401,22 @@ function withAssembly(name: string, reason: string | undefined): string {
   return reason === "assemblea_sindacale" ? `${name} (assemblea)` : name;
 }
 
+/** «1ª–4ª ORA  -  3A  |  uscita didattica con Rossi», una riga per accompagnatore. */
+function outingLines(data: PersistedData, date: string): string[] {
+  const rows = outingsOnDate(data, date).map((o) => ({
+    ora: (o.hours === "intera giornata" ? o.hours : `${o.hours} ora`).toUpperCase(),
+    cls: o.classes.map(classCode).join(", ") || "?",
+    teacher: o.teacher,
+  }));
+  if (rows.length === 0) return [];
+  const oraW = Math.max(...rows.map((r) => r.ora.length));
+  const clsW = Math.max(...rows.map((r) => r.cls.length));
+  return rows.map((r) => `${padEnd(r.ora, oraW)}  -  ${padEnd(r.cls, clsW)}  |  uscita didattica con ${r.teacher}`);
+}
+
 function dailySheetBody(data: PersistedData, date: string, needs: CoverageNeed[]): string[] {
-  const lines: string[] = [];
+  const lines: string[] = outingLines(data, date);
+  if (lines.length > 0) lines.push("");
 
   if (needs.length === 0) {
     lines.push("Nessuna sostituzione.");
@@ -431,7 +445,11 @@ function dailySheetBody(data: PersistedData, date: string, needs: CoverageNeed[]
         sort: period?.index ?? 0,
         ora: (period?.label ?? n.slot.periodId).toUpperCase(),
         cls: classCode(cls?.name ?? "?"),
-        absent: withAssembly(absent ? teacherSurname(absent, allTeachers(data)) : "?", n.absence.reason),
+        // l'accompagnatore di un'uscita didattica non è assente: è «in uscita»
+        absent: `${n.absence.reason === "uscita_didattica" ? "in uscita" : "assente"} ${withAssembly(
+          absent ? teacherSurname(absent, allTeachers(data)) : "?",
+          n.absence.reason,
+        )}`,
         // «classe divisa» da sola: «copre classe divisa» non è italiano
         tail: n.substitution?.type === "divisione" ? who : `copre ${who}${tipo ? ` (${tipo})` : ""}`,
       };
@@ -464,7 +482,7 @@ function dailySheetBody(data: PersistedData, date: string, needs: CoverageNeed[]
       sort: periods[0]?.index ?? 0,
       ora,
       cls: classCode(cls?.name ?? "?"),
-      absent,
+      absent: `assente ${absent}`,
       tail: shift.phrase,
     });
   }
@@ -474,7 +492,7 @@ function dailySheetBody(data: PersistedData, date: string, needs: CoverageNeed[]
   const clsW = Math.max(...rows.map((r) => r.cls.length));
   const absW = Math.max(...rows.map((r) => r.absent.length));
   const format = (r: (typeof rows)[number]) =>
-    `${padEnd(r.ora, oraW)}  -  ${padEnd(r.cls, clsW)}  |  assente ${padEnd(r.absent, absW)}  |  ${r.tail}`;
+    `${padEnd(r.ora, oraW)}  -  ${padEnd(r.cls, clsW)}  |  ${padEnd(r.absent, absW)}  |  ${r.tail}`;
   const varied = rows.filter((r) => r.shift);
   const rest = rows.filter((r) => !r.shift);
   for (const r of varied) lines.push(format(r));
