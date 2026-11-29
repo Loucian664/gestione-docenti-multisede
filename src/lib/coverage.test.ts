@@ -747,3 +747,48 @@ describe("potenziamento fuori orario e ore in progetto", () => {
     assert.deepEqual(autoAssignPlan(d, d.selectedDate), []);
   });
 });
+
+describe("riepilogo: classe divisa", () => {
+  const date = "2026-09-07";
+  const base = () =>
+    data({
+      selectedDate: date,
+      teachers: [teacher("t1", "Stella"), teacher("t2", "Cerri")],
+      slots: [slot("c-1A", "p1", "t1"), slot("c-1A", "p2", "t1")],
+      absences: [
+        {
+          id: "a1",
+          teacherId: "t1",
+          dateFrom: date,
+          dateTo: date,
+          reason: "malattia" as const,
+          notes: "",
+          allDay: false,
+          periodIds: ["p1", "p2"],
+        },
+      ],
+    });
+  const sub = (d: PersistedData, periodId: string, type: "divisione" | "disposizione", substituteId: string | null) => ({
+    id: `s-${periodId}`,
+    date,
+    periodId,
+    classId: "c-1A",
+    absentTeacherId: "t1",
+    substituteId,
+    type,
+    activity: "",
+    notes: "",
+    subject: "Italiano",
+  });
+
+  it("con la classe divisa si scrive «classe divisa», non «copre classe divisa»; con un sostituto resta «copre»", () => {
+    const d = base();
+    d.substitutions = [sub(d, "p1", "divisione", null), sub(d, "p2", "disposizione", "t2")];
+    const lines = dailySheetText(d, date, coverageNeeds(d, date)).split("\n");
+    const p1 = lines.find((l) => l.startsWith("1ª ORA"))!;
+    const p2 = lines.find((l) => l.startsWith("2ª ORA"))!;
+    assert.match(p1, /\|  classe divisa$/);
+    assert.doesNotMatch(p1, /copre/);
+    assert.match(p2, /\|  copre Cerri/);
+  });
+});

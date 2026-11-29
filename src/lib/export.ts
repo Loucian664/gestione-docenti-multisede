@@ -432,7 +432,8 @@ function dailySheetBody(data: PersistedData, date: string, needs: CoverageNeed[]
         ora: (period?.label ?? n.slot.periodId).toUpperCase(),
         cls: classCode(cls?.name ?? "?"),
         absent: withAssembly(absent ? teacherSurname(absent, allTeachers(data)) : "?", n.absence.reason),
-        tail: `copre ${who}${tipo ? ` (${tipo})` : ""}`,
+        // «classe divisa» da sola: «copre classe divisa» non è italiano
+        tail: n.substitution?.type === "divisione" ? who : `copre ${who}${tipo ? ` (${tipo})` : ""}`,
       };
     });
 

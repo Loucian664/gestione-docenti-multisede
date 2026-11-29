@@ -462,8 +462,10 @@ export async function bachecaJpeg(data: PersistedData, date: string): Promise<Bl
       ctx.fillText(`${cls?.name ?? "?"}  ·  ${n.slot.subject}`, pad, y);
       ctx.fillStyle = MUTED;
       ctx.font = "500 14px 'Source Sans 3', system-ui, sans-serif";
+      // «Classe divisa» da sola: «Copre classe divisa» non è italiano
+      const verdict = n.substitution?.type === "divisione" ? "Classe divisa" : `Copre ${copre}${tipo ? ` (${tipo})` : ""}`;
       ctx.fillText(
-        `Assente ${absentLabel}   →   Copre ${copre}${tipo ? ` (${tipo})` : ""}`,
+        `Assente ${absentLabel}   →   ${verdict}`,
         pad,
         y + 22,
       );

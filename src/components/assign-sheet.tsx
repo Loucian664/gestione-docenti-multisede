@@ -260,12 +260,14 @@ export function AssignSheet({
             >
               <p className="min-w-0 text-sm">
                 {coveredNow ? (
-                  <>
-                    <span className="font-medium text-success">Copre ora:</span>{" "}
-                    {current?.type === "divisione"
-                      ? "classe divisa"
-                      : `${coveringTeacher ? teacherShort(coveringTeacher, data.teachers) : "—"}${coveringType ? ` · ${coveringType}` : ""}`}
-                  </>
+                  current?.type === "divisione" ? (
+                    <span className="font-medium text-success">Classe divisa</span>
+                  ) : (
+                    <>
+                      <span className="font-medium text-success">Copre ora:</span>{" "}
+                      {`${coveringTeacher ? teacherShort(coveringTeacher, data.teachers) : "—"}${coveringType ? ` · ${coveringType}` : ""}`}
+                    </>
+                  )
                 ) : (
                   <>
                     <span className="font-medium text-warning">Orario variato:</span> {shiftPhrase}

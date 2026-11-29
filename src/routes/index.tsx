@@ -592,10 +592,12 @@ function OggiPage() {
                         <p className="text-sm">{shift.phrase}</p>
                       ) : (
                         <p className="text-sm">
-                          {n.substitution?.type === "divisione" || sub ? (
+                          {n.substitution?.type === "divisione" ? (
+                            "Classe divisa"
+                          ) : sub ? (
                             <>
                               <span className="text-muted-foreground">Copre </span>
-                              {n.substitution?.type === "divisione" || !sub ? "classe divisa" : teacherShort(sub, allTeachers(data))}
+                              {teacherShort(sub, allTeachers(data))}
                             </>
                           ) : (
                             <span className="text-muted-foreground">Sostituto da assegnare</span>
