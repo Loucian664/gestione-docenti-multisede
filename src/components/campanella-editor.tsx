@@ -27,10 +27,11 @@ export function CampanellaEditor({
   return (
     <div>
       <ul className="flex flex-col gap-2">{settings.periods.filter((p) => !p.tpOnly).map(row)}</ul>
-      <label className="mt-4 flex min-h-10 items-center gap-2 text-sm">
+      {/* testo lungo: sul telefono va su più righe e la casella resta accanto alla prima */}
+      <label className="mt-4 flex min-h-10 items-start gap-2 py-2.5 text-sm">
         <input
           type="checkbox"
-          className="size-4 accent-primary"
+          className="mt-0.5 size-4 shrink-0 accent-primary"
           checked={Boolean(settings.tpAfternoon)}
           onChange={(e) => {
             const on = e.target.checked;

@@ -242,7 +242,7 @@ function DocentiPage() {
               <th className="whitespace-nowrap px-4 py-2 font-medium">Classi</th>
               <th className="whitespace-nowrap px-4 py-2 text-right font-medium">Cattedra</th>
               <th className="whitespace-nowrap px-4 py-2 text-right font-medium">A disposizione</th>
-              <th className="whitespace-nowrap px-4 py-2 font-medium">Orario</th>
+              <th className="whitespace-nowrap py-2 pr-4 pl-7 font-medium">Orario</th>
             </tr>
           </thead>
           <tbody>
