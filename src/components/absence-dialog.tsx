@@ -272,6 +272,7 @@ export function AbsenceDialog({
           {!allDay && (
             <div>
               <Label>Ore interessate</Label>
+              {/* sul PC i tasti si allargano fino a riempire la riga, allineati ai bordi delle caselle */}
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {periods.map((p) => {
                   const on = periodIds.includes(p.id);
@@ -282,8 +283,8 @@ export function AbsenceDialog({
                       onClick={() => togglePeriod(p.id)}
                       className={
                         on
-                          ? "h-9 rounded-md bg-primary px-2.5 text-[13px] text-primary-foreground"
-                          : "h-9 rounded-md bg-secondary px-2.5 text-[13px]"
+                          ? "h-9 rounded-md sm:flex-1 bg-primary px-2.5 text-[13px] text-primary-foreground"
+                          : "h-9 rounded-md sm:flex-1 bg-secondary px-2.5 text-[13px]"
                       }
                     >
                       {p.label}
