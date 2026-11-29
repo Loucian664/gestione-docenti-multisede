@@ -236,8 +236,8 @@ export function AbsenceDialog({
                       onClick={() => toggleClass(c.id)}
                       className={
                         on
-                          ? "h-9 rounded-md bg-primary px-3 text-[13px] text-primary-foreground"
-                          : "h-9 rounded-md bg-secondary px-3 text-[13px]"
+                          ? "h-9 rounded-md bg-primary px-2.5 text-[13px] text-primary-foreground"
+                          : "h-9 rounded-md bg-secondary px-2.5 text-[13px]"
                       }
                     >
                       {c.name}
@@ -282,8 +282,8 @@ export function AbsenceDialog({
                       onClick={() => togglePeriod(p.id)}
                       className={
                         on
-                          ? "h-9 rounded-md bg-primary px-3 text-[13px] text-primary-foreground"
-                          : "h-9 rounded-md bg-secondary px-3 text-[13px]"
+                          ? "h-9 rounded-md bg-primary px-2.5 text-[13px] text-primary-foreground"
+                          : "h-9 rounded-md bg-secondary px-2.5 text-[13px]"
                       }
                     >
                       {p.label}
