@@ -714,7 +714,8 @@ export function prepare(
     }
     // un giorno libero scelto non è un giorno vuoto da evitare
     const freeDay = patterns.some((x) => x.includes(0));
-    // in più sedi: come nell'app di ogni sede, dove è «su più plessi» (niente giorni vuoti né cattedra intera)
+    // in più sedi: come nell'app di ogni sede, dove è «su più plessi» (niente giorni vuoti); con 18 ore in tutto
+    // è però una cattedra intera, come chi le ha in una sede sola: niente ore buche e mai dalla 1ª alla 6ª
     const multi = multiIds.has(t.id);
     const emptyW = otherPlesso || freeDay || multi ? 0 : load >= 10 ? WEIGHTS.emptyFull : load >= 5 ? WEIGHTS.emptyPart : 0;
     return {
@@ -723,7 +724,7 @@ export function prepare(
       otherPlesso,
       lessons,
       hours: load,
-      full: !otherPlesso && !multi && Math.max(t.weeklyHours ?? 0, load) >= 18,
+      full: !otherPlesso && Math.max(t.weeklyHours ?? 0, load) >= 18,
       emptyW,
       expectedLast: U > 0 ? (lessons * lastCells) / U : 0,
       patterns,
@@ -1764,9 +1765,20 @@ export class TimetableSolver {
   }
 
   /**
+   * Giornata dalla 1ª alla 6ª: senza lezioni del pomeriggio, dal primo all'ultimo impegno del mattino (`all`: lezioni
+   * e disposizioni di tutte le sedi) ci sono almeno 6 ore.
+   */
+  daySpan6(lessons: number, all: number): boolean {
+    const p = this.p;
+    const mm = all & p.morningBits;
+    return (lessons & ~p.morningBits) === 0 && mm !== 0 && p.pIndex[highBit(mm)]! - p.pIndex[lowBit(mm)]! + 1 >= 6;
+  }
+
+  /**
    * Costo della giornata di un docente in più sedi: la somma delle giornate come le conta l'app di ogni sede
-   * (buche, 5 e 6 lezioni, dalla 1ª alla 6ª, un'ora sola, ore libere oltre il consentito); la giornata divisa tra
-   * più sedi conta una volta, come «qui e nell'altro plesso».
+   * (buche, 5 e 6 lezioni, un'ora sola, ore libere oltre il consentito); la giornata divisa tra più sedi conta una
+   * volta, come «qui e nell'altro plesso». Dalla 1ª alla 6ª si guarda la giornata intera, anche divisa; con 18 ore
+   * in tutto valgono le regole della cattedra intera.
    */
   private dayCostSedi(t: number, d: number): number {
     const p = this.p;
@@ -1777,7 +1789,7 @@ export class TimetableSolver {
     let cost = 0;
     let gaps = 0;
     let duties = 0;
-    let span = 0;
+    let lesAll = 0;
     let six = 0;
     let five = 0;
     let multiGap = 0;
@@ -1798,11 +1810,10 @@ export class TimetableSolver {
       // ore libere tra la prima e l'ultima lezione lì: buche e disposizioni
       const middle = les ? popcount(between(lowBit(les), highBit(les)) & ~les & (disp | this.vGap[s]!)) : 0;
       // con disposizioni da mettere lì, le buche si contano sulla settimana (le prime si riempiono)
-      if (p.fillSede[t * NS + s] === 0) cost += W.gap * g;
+      if (p.fillSede[t * NS + s] === 0) cost += (info.full ? W.gap + W.gapFull : W.gap) * g;
       if (g > 1) cost += W.gap2 * (g - 1);
       if (lm >= 5) cost += W.five;
       if (lm >= 6) cost += W.six * (lm - 5);
-      if (sp) cost += W.span6;
       if (du === 1) cost += W.single;
       if (this.vX[s] !== 0 && mm !== 0) {
         mixed = true;
@@ -1811,12 +1822,15 @@ export class TimetableSolver {
       hardFree += Math.max(sp && g >= 2 ? g - 1 : 0, info.allow2 ? 0 : Math.max(0, middle - 1), info.noGaps ? g : 0);
       gaps += g;
       duties += du;
-      if (sp) span += 1;
+      lesAll |= les;
       if (lm >= 6) six += 1;
       else if (lm === 5) five += 1;
       if (g >= 2) multiGap += 1;
       if (du === 1) single += 1;
     }
+    // la giornata intera, anche divisa tra due sedi: dalla prima all'ultima ora è impegnato (lo spostamento compreso)
+    const span = n > 0 && this.daySpan6(lesAll, this.vAll) ? 1 : 0;
+    if (span) cost += info.full ? W.span6 + W.span6Full : W.span6;
     this.lastSedeHard = n ? this.sedeHardOf(t, d) : 0;
     this.lastSedeShuttle = n ? this.viewsShuttle() : 0;
     if (mixed) {
@@ -2127,7 +2141,7 @@ export class TimetableSolver {
       // in più sedi: le disposizioni di una sede vanno nelle buche di quella sede (e lì deve esserci posto)
       const filled = this.planFillSedi(t);
       real = gaps - filled;
-      cost += W.gap * (this.fillGaps - filled);
+      cost += (info.full ? W.gap + W.gapFull : W.gap) * (this.fillGaps - filled);
       hard += this.fillDeficit;
     } else if (info.fill > 0) {
       real = gaps - this.planFill(t);
@@ -3629,6 +3643,9 @@ export function buildReport(s: TimetableSolver, expected: number): TimetableRepo
       const views = s.sedeViewsOf(t, d);
       let dayTotal = 0;
       let mixed = false;
+      let spanHere = false;
+      let lesAll = 0;
+      let allMine = 0;
       for (const v of views) {
         const sn = p.sedeNames[v.s]!;
         const lo = ` a ${sn}`;
@@ -3680,7 +3697,10 @@ export function buildReport(s: TimetableSolver, expected: number): TimetableRepo
         if (span6) {
           rep.docenti.span6.push({ text: `${info.name} · ${dayName(d)}: a scuola dalla 1ª alla 6ª${lo}` });
           fact("span6", twho, d, sn, 1);
+          spanHere = true;
         }
+        lesAll |= v.les;
+        allMine |= mine;
         longGapsOf(d, lo, raw, middle, middleDisp, span6);
         if (popcount(mine) === 1) {
           rep.docenti.single.push({ text: `${info.name} · ${dayName(d)}: una sola ora${lo}` });
@@ -3700,6 +3720,18 @@ export function buildReport(s: TimetableSolver, expected: number): TimetableRepo
             cells: at(d, [pos]),
           });
       }
+      // giornata divisa tra due sedi, impegnato dalla 1ª alla 6ª (lo spostamento compreso)
+      const daySpan = views.length > 0 && s.daySpan6(lesAll, allMine);
+      if (daySpan && !spanHere) {
+        const names = views.map((v) => p.sedeNames[v.s]!).join(" e ");
+        rep.docenti.span6.push({ text: `${info.name} · ${dayName(d)}: a scuola dalla 1ª alla 6ª, tra ${names}` });
+        fact("span6", twho, d, "", 1);
+      }
+      if (info.full && dayTotal > 0)
+        rep.docenti.full.push({
+          text: `${info.name} · ${dayName(d)}: ${dayTotal === 1 ? "1 ora buca" : `${dayTotal} ore buche`}`,
+        });
+      if (info.full && daySpan) rep.docenti.full.push({ text: `${info.name} · ${dayName(d)}: dalla 1ª alla 6ª` });
       if (mixed) {
         const names = views.map((v) => p.sedeNames[v.s]!);
         rep.docenti.mixed.push({

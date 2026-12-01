@@ -31,9 +31,12 @@ export type InsiemeData = PersistedData & { insieme: InsiemeInfo };
  * Le versioni della proposta per tutte le sedi, calcolate insieme: quanto pesa un giorno diviso tra due sedi (o qui
  * e nell'altro plesso). Più peso, meno giorni divisi, ma qualche ora buca e giornata da 5 lezioni in più (sulle 6
  * sedi vere, 19/10/2026: circa 19, 25 e 31 giorni divisi). Decisione dell'utente: tre versioni, si sceglie dopo.
+ * Dall'1/12/2026 chi ha 18 ore in più sedi è una cattedra intera (ore buche e giornate dalla 1ª alla 6ª pesano molto
+ * di più): «un plesso» pesa 6000, più di una giornata dalla 1ª alla 6ª di una cattedra intera (4500). Sulle sedi vere,
+ * da zero in 60 secondi: 4–10 giorni divisi invece dei 13–16 che restavano con 3000.
  */
 export const INSIEME_VERSIONI = [
-  { key: "plesso", label: "Massima priorità ai giorni in un plesso", short: "giorni in un plesso", mixedW: 3000 },
+  { key: "plesso", label: "Massima priorità ai giorni in un plesso", short: "giorni in un plesso", mixedW: 6000 },
   { key: "equilibrato", label: "Equilibrato", short: "equilibrato", mixedW: 2000 },
   { key: "buche", label: "Meno ore buche", short: "meno ore buche", mixedW: 800 },
 ] as const;

@@ -26,6 +26,7 @@ import {
   WEIGHTS,
   type TimetableReport,
 } from "./timetable-solver.ts";
+import { teacherName } from "./coverage.ts";
 import type { PersistedData, TimetableSlot } from "./types.ts";
 
 function ticks(): () => number {
@@ -289,6 +290,39 @@ describe("tutte le sedi insieme", () => {
     assert.ok(travel, "dalla 2ª alla 3ª in un'altra sede manca l'ora per spostarsi");
     // il vincolo dice di chi è e in quali ore
     assert.ok(travel.cells?.some((c) => c.teacherId === fra && c.periodId === "j3"));
+  });
+
+  it("con 18 ore in più sedi è una cattedra intera: ore buche e giornata dalla 1ª alla 6ª, anche divisa tra le sedi", () => {
+    const d = buildSeed();
+    const { joint } = buildInsieme(d);
+    const fra = "P~p-esempio-fra";
+    const who = joint.teachers.find((t) => t.id === fra)!;
+    assert.equal(who.weeklyHours, 18);
+    const name = teacherName(who);
+    const [idA, idB] = allSedi(d).map((s) => s.id) as [string, string];
+    const [nameA, nameB] = joint.insieme.sedi as [string, string];
+    const clsA = joint.slots.find((s) => s.teacherId === fra && s.classId.startsWith(`${idA}~`))!.classId;
+    const clsB = joint.slots.find((s) => s.teacherId === fra && s.classId.startsWith(`${idB}~`))!.classId;
+    const day = d.settings.days[0]!;
+    // il lunedì di prova al posto del suo (le classi lasciano libere le ore che prende)
+    const monday = (cells: [string, string][]): PersistedData => {
+      const taken = (s: TimetableSlot) => s.day === day && cells.some(([c, p]) => s.classId === c && s.periodId === p);
+      const slots = joint.slots.filter((s) => !(s.teacherId === fra && s.day === day) && !taken(s));
+      const add = ([classId, periodId]: [string, string]) => ({ id: `x-${classId}-${periodId}`, day, periodId, classId, teacherId: fra, subject: "Francese" });
+      return { ...joint, slots: [...slots, ...cells.map(add)] };
+    };
+    const mine = (l: { text: string }[]) => l.filter((x) => x.text.startsWith(`${name} · Lun`)).map((x) => x.text);
+    // un'ora buca nella stessa sede: come per chi ha la cattedra intera in una sede sola
+    const gap = evaluateCurrent(monday([[clsA, "j1"], [clsA, "j3"], [clsA, "j4"]]));
+    assert.deepEqual(mine(gap.docenti.full), [`${name} · Lun: 1 ora buca`]);
+    // dalla 1ª alla 6ª tra due sedi (la 3ª per spostarsi): una giornata intera a scuola
+    const long = evaluateCurrent(monday([[clsA, "j1"], [clsA, "j2"], [clsB, "j4"], [clsB, "j5"], [clsB, "j6"]]));
+    assert.deepEqual(mine(long.docenti.span6), [`${name} · Lun: a scuola dalla 1ª alla 6ª, tra ${nameA} e ${nameB}`]);
+    assert.deepEqual(mine(long.docenti.full), [`${name} · Lun: dalla 1ª alla 6ª`]);
+    // finendo alla 5ª, no
+    const short = evaluateCurrent(monday([[clsA, "j1"], [clsA, "j2"], [clsB, "j4"], [clsB, "j5"]]));
+    assert.deepEqual(mine(short.docenti.span6), []);
+    assert.deepEqual(mine(short.docenti.full), []);
   });
 
   it("al massimo un cambio di sede al giorno: un'andata e ritorno è un vincolo rigido", () => {
