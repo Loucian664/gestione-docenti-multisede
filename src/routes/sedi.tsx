@@ -498,7 +498,7 @@ function SedeDialog({ sedeId, onClose }: { sedeId: string; onClose: () => void }
                   variant="outline"
                   onClick={() => {
                     void shareOrSave(
-                      `gestione-docenti-backup-${todayIso()}.json`,
+                      `backup-${todayIso()}.json`,
                       backupJson(data),
                       "application/json",
                     ).then((outcome) => toastSave(outcome, "backup"));
@@ -713,7 +713,7 @@ function UpdateSedeDialog({
 
   function exportBackup() {
     void shareOrSave(
-      `gestione-docenti-backup-${todayIso()}.json`,
+      `backup-${todayIso()}.json`,
       backupJson(snapshot(store)),
       "application/json",
     ).then((outcome) => toastSave(outcome, "backup"));

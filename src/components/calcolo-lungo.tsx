@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { snapshot, useAppStore } from "@/lib/store";
 import { backupJson } from "@/lib/export";
 import { shareOrSaveFile, toastSave } from "@/lib/share-file";
+import { appFileName } from "@/lib/file-names";
 import { todayIso } from "@/lib/dates";
 import { activeSlotOf, SAVE_SLOTS } from "@/lib/saved-timetables";
 import {
@@ -77,7 +78,8 @@ export function CalcoloLungo() {
 
   function prepare() {
     if (problems.length) return;
-    const name = `gestione-docenti-backup-${todayIso()}.json`;
+    // il nome che avrà il file allegato, scritto anche nel messaggio
+    const name = appFileName(`backup-${todayIso()}.json`);
     const text = longRunMessage(data, request, REPOSITORY, name);
     setMessage(text);
     // prima il messaggio negli appunti (serve il tocco), poi il backup

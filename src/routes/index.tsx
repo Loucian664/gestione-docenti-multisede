@@ -47,6 +47,7 @@ import { allTeachers, findAnyTeacher } from "@/lib/replace-teacher";
 import { substituteElsewhere } from "@/lib/sedi";
 import { dailySheetCopyPlain, dailySheetHeading, dailySheetHtml, dailySheetText, orarioDownloadName, substitutionsXlsx } from "@/lib/export";
 import { copyText, shareOrSaveFile, shareJpeg, toastSave, openPdfTab } from "@/lib/share-file";
+import { appFileName } from "@/lib/file-names";
 import { textToPdf } from "@/lib/pdf";
 import { bachecaJpeg } from "@/lib/sheet-image";
 import { formatDayMonth, formatMedium, formatLong, isWeekend, shiftSchoolDay, weekDaysIso, toSchoolDay, todayIso } from "@/lib/dates";
@@ -186,7 +187,8 @@ function OggiPage() {
   function exportPdf() {
     const text = `${dailySheetText(data, date, needs)}\n\nFirma del responsabile di plesso ________________`;
     const blob = textToPdf(text);
-    const name = orarioDownloadName(data.settings.schoolName, `sostituzioni-${date}`, "pdf");
+    // anche «Apri PDF» lo salva con questo nome
+    const name = appFileName(orarioDownloadName(data.settings.schoolName, `sostituzioni-${date}`, "pdf"));
     const url = URL.createObjectURL(blob);
     if (pdf?.url) URL.revokeObjectURL(pdf.url);
     setPdf({ url, name, text });

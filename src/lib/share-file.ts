@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { appFileName } from "./file-names";
 import { pdfTabUrl } from "./pdf";
 
 export type SaveOutcome = "shared" | "downloaded" | "copied" | "cancelled" | "failed";
@@ -93,10 +94,11 @@ export async function copyText(text: string, html?: string): Promise<boolean> {
 }
 
 export async function shareOrSave(
-  filename: string,
+  name: string,
   content: string,
   mime = "text/csv;charset=utf-8",
 ): Promise<SaveOutcome> {
+  const filename = appFileName(name);
   const type = mime.split(";")[0] || "text/plain";
   const blob = new Blob([content], { type: mime });
   const file = new File([blob], filename, { type });
@@ -136,7 +138,9 @@ export async function shareOrSave(
   return copied ? "copied" : "failed";
 }
 
-export async function shareOrSaveFile(file: File): Promise<SaveOutcome> {
+export async function shareOrSaveFile(original: File): Promise<SaveOutcome> {
+  const name = appFileName(original.name);
+  const file = name === original.name ? original : new File([original], name, { type: original.type });
   const preferShare = isCoarsePointer();
   if (preferShare && typeof navigator.share === "function") {
     let canFiles = false;
@@ -242,7 +246,8 @@ export function openPdfTab(): {
         /* ignore */
       }
     },
-    show(filename: string, blob: Blob) {
+    show(name: string, blob: Blob) {
+      const filename = appFileName(name);
       const pdf = new Blob([blob], { type: "application/pdf" });
       if (win && !win.closed) {
         const url = URL.createObjectURL(pdf);
