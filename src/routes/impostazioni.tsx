@@ -5,7 +5,7 @@ import { ThemePicker } from "@/components/theme-toggle";
 import { SaveSlots } from "@/components/save-slots";
 import { Button } from "@/components/ui/button";
 import { DialogActions } from "@/components/dialog-actions";
-import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Label } from "@/components/ui/label";
 import {
   Dialog,
@@ -35,7 +35,14 @@ import {
 } from "@/lib/svuota";
 import { isLockedLesson } from "@/lib/locks";
 import { previousFields } from "@/lib/clear-marks";
-import { dateOnLaunch, nextSchoolYear, todayIso } from "@/lib/dates";
+import {
+  canonicalSchoolYear,
+  dateOnLaunch,
+  newSchoolYearOptions,
+  nextSchoolYear,
+  schoolYearOptions,
+  todayIso,
+} from "@/lib/dates";
 import { archivedCounts, archivedYearLabels } from "@/lib/school-years";
 import { toast } from "sonner";
 
@@ -64,7 +71,8 @@ function ImpostazioniPage() {
   const sedi = allSedi(snapshot(store));
   const archived = store.archivedYears ?? [];
   const yearLabels = archivedYearLabels(archived);
-  const sameYear = (newYear ?? "").trim() === store.settings.schoolYear.trim();
+  // l’anno si sceglie da un elenco; un testo scritto a mano (backup vecchi) resta finché non se ne sceglie uno
+  const savedYear = canonicalSchoolYear(store.settings.schoolYear);
 
   /** L’orario in uso di una sede: quello in vigore o lo slot aperto. */
   const inUseNameOf = (sede: SedeData) => {
@@ -255,7 +263,18 @@ function ImpostazioniPage() {
         </p>
         <div className="mt-4 grid gap-3">
           <Field label="Anno scolastico">
-            <Input value={store.settings.schoolYear} onChange={(e) => store.setSchoolYear(e.target.value)} />
+            <NativeSelect value={savedYear ?? ""} onChange={(e) => store.setSchoolYear(e.target.value)}>
+              {!savedYear && (
+                <option value="" disabled>
+                  {store.settings.schoolYear.trim() ? `${store.settings.schoolYear.trim()}: scegli l’anno` : "Scegli l’anno"}
+                </option>
+              )}
+              {schoolYearOptions(store.settings.schoolYear).map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </NativeSelect>
           </Field>
         </div>
       </section>
@@ -351,7 +370,7 @@ function ImpostazioniPage() {
           <Button
             variant="outline"
             className="min-h-11"
-            onClick={() => setNewYear(nextSchoolYear(store.settings.schoolYear))}
+            onClick={() => setNewYear(nextSchoolYear(savedYear ?? ""))}
           >
             Inizia il nuovo anno
           </Button>
@@ -630,9 +649,14 @@ function ImpostazioniPage() {
               Docenti, elimini chi non torna e aggiungi chi arriva: gli anni in archivio non cambiano.
             </p>
             <Field label={sedi.length > 1 ? "Nuovo anno scolastico (tutte le sedi)" : "Nuovo anno scolastico"}>
-              <Input value={newYear ?? ""} onChange={(e) => setNewYear(e.target.value)} />
+              <NativeSelect value={newYear ?? ""} onChange={(e) => setNewYear(e.target.value)}>
+                {newSchoolYearOptions(store.settings.schoolYear).map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </NativeSelect>
             </Field>
-            {sameYear && <p className="text-[12px] text-destructive">Scrivi un anno diverso da quello in corso.</p>}
             <p className="text-[12px] text-muted-foreground">
               Non si può annullare: per conservare l’orario dell’anno finito, prima esporta il backup.
             </p>
@@ -642,7 +666,7 @@ function ImpostazioniPage() {
             primary={
               <Button
                 variant="destructive"
-                disabled={sameYear || !(newYear ?? "").trim()}
+                disabled={!(newYear ?? "").trim()}
                 onClick={() => {
                   store.startNewSchoolYear(newYear ?? "");
                   setNewYear(null);

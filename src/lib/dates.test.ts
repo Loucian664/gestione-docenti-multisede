@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  canonicalSchoolYear,
   dateOnLaunch,
   dateOnResume,
   formatDayName,
@@ -8,7 +9,9 @@ import {
   formatItFileDate,
   formatLong,
   monthSchoolDays,
+  newSchoolYearOptions,
   nextSchoolYear,
+  schoolYearOptions,
   toSchoolDay,
 } from "./dates.ts";
 import { dayNameUpper } from "./types.ts";
@@ -79,5 +82,35 @@ describe("nuovo anno scolastico", () => {
   it("senza anno riconoscibile parte dall'anno in corso", () => {
     assert.equal(nextSchoolYear("", "2027-07-10"), "2027/2028");
     assert.equal(nextSchoolYear("boh", "2026-10-19"), "2027/2028");
+  });
+});
+
+describe("anno scolastico da scegliere", () => {
+  it("riconosce l'anno anche scritto in altro modo, mai due anni non di seguito", () => {
+    assert.equal(canonicalSchoolYear("2026/2027"), "2026/2027");
+    assert.equal(canonicalSchoolYear("A.S. 2026-2027"), "2026/2027");
+    assert.equal(canonicalSchoolYear("2026/2028"), null);
+    assert.equal(canonicalSchoolYear("duemilaventisei"), null);
+    assert.equal(canonicalSchoolYear(""), null);
+  });
+
+  it("offre due anni prima e due dopo quello in corso, più quello salvato", () => {
+    assert.deepEqual(schoolYearOptions("2026/2027", "2026-12-01"), [
+      "2024/2025",
+      "2025/2026",
+      "2026/2027",
+      "2027/2028",
+      "2028/2029",
+    ]);
+    // a luglio l'anno in corso è ancora quello iniziato a settembre
+    assert.equal(schoolYearOptions("", "2027-07-10")[2], "2026/2027");
+    assert.deepEqual(schoolYearOptions("A.S. 2020-2021", "2026-12-01").slice(0, 2), ["2020/2021", "2024/2025"]);
+    assert.equal(schoolYearOptions("boh", "2026-12-01").length, 5);
+  });
+
+  it("il nuovo anno viene dopo quello salvato", () => {
+    assert.deepEqual(newSchoolYearOptions("2026/2027", "2027-07-10"), ["2027/2028", "2028/2029"]);
+    assert.deepEqual(newSchoolYearOptions("2030/2031", "2026-12-01"), ["2031/2032"]);
+    assert.ok(newSchoolYearOptions("boh", "2026-12-01").includes(nextSchoolYear("", "2026-12-01")));
   });
 });

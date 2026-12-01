@@ -176,3 +176,28 @@ export function nextSchoolYear(label: string, fallbackIso = todayIso()): string 
   const y = Number(from.slice(0, 4)) + 1;
   return `${y}/${y + 1}`;
 }
+
+/** L’anno nella forma da scegliere, "2026/2027", anche da "A.S. 2026-2027"; null se il testo non ha due anni di seguito. */
+export function canonicalSchoolYear(label: string): string | null {
+  const m = label.match(/(20\d{2})\s*[/\-–]\s*(20\d{2})/);
+  if (!m || Number(m[2]) !== Number(m[1]) + 1) return null;
+  return `${m[1]}/${m[2]}`;
+}
+
+/** Gli anni da scegliere nelle impostazioni: dai due prima di quello in corso (secondo la data) ai due dopo, più quello salvato. */
+export function schoolYearOptions(saved: string, todayIsoDate = todayIso()): string[] {
+  const start = Number(schoolYearRange("", todayIsoDate).from.slice(0, 4));
+  const years = new Set<number>();
+  for (let y = start - 2; y <= start + 2; y++) years.add(y);
+  const c = canonicalSchoolYear(saved);
+  if (c) years.add(Number(c.slice(0, 4)));
+  return [...years].sort((a, b) => a - b).map((y) => `${y}/${y + 1}`);
+}
+
+/** Il nuovo anno: quello dopo l’anno salvato, oppure un altro più avanti; mai lo stesso né uno prima. */
+export function newSchoolYearOptions(saved: string, todayIsoDate = todayIso()): string[] {
+  const c = canonicalSchoolYear(saved);
+  const next = nextSchoolYear(c ?? "", todayIsoDate);
+  const all = schoolYearOptions(next, todayIsoDate);
+  return c ? all.filter((y) => y > c) : all;
+}
