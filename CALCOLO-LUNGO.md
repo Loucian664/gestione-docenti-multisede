@@ -11,9 +11,9 @@ processi, e le versioni migliori, diverse tra loro, vanno negli slot scelti dent
 backup resta identico.
 
 Si calcola la sede in uso nel backup (con le ore dei docenti nelle altre sedi come ×, come in Costruisci) oppure
-tutte le sedi insieme. Con tutte le sedi, le versioni si alternano tra le impostazioni di «Proponi» per tutte le
-sedi (equilibrato, giorni in un plesso, meno ore buche) e ognuna va nello stesso slot di ogni sede, collegata come
-i salvataggi «Tutte le sedi insieme».
+tutte le sedi insieme. Con tutte le sedi, ogni slot ha la sua versione tra le impostazioni di «Proponi» per tutte
+le sedi (equilibrato, giorni in un plesso, meno ore buche), scelta dall'utente; la stessa può andare in più slot, con
+orari diversi tra loro. Ognuna va nello stesso slot di ogni sede, collegata come i salvataggi «Tutte le sedi insieme».
 
 ## Regole
 
@@ -31,9 +31,9 @@ i salvataggi «Tutte le sedi insieme».
    quella di `node-version` in `.github/workflows/pages.yml`), senza aggiornare le dipendenze né modificare il
    codice. Nella repository: `npm ci`.
 2. Esegui il comando del messaggio, con il percorso del backup al posto di `<percorso del backup>`, per esempio:
-   `node scripts/calcolo-lungo.mjs --backup backup.json --sedi tutte --modo da-zero --slot 1,4,5 --minuti 60`
+   `node scripts/calcolo-lungo.mjs --backup backup.json --sedi tutte --modo da-zero --slot 1,4,5 --versioni plesso,plesso,buche --minuti 60`
    Se il messaggio manca o è incompleto, chiedi all'utente sedi (solo quella in uso o tutte), partenza, slot (e quali
-   sostituire) e durata.
+   sostituire; con tutte le sedi, la versione di ogni slot) e durata.
 3. Il programma si ferma da solo dopo i minuti chiesti. Avvialo in modo che possa durare tutto il tempo: per
    esempio in background, con un limite pari alla durata più 15 minuti. Se il tuo ambiente non permette di tenerlo
    in esecuzione così a lungo, usa un `--minuti` più basso e dillo all'utente.
@@ -57,6 +57,7 @@ i salvataggi «Tutte le sedi insieme».
 | `--sedi sede` / `--sedi tutte` | solo la sede in uso nel backup, oppure tutte le sedi insieme |
 | `--modo da-zero` / `--modo migliora` | partenza: da zero, oppure migliorando l'orario attuale |
 | `--slot 1,4,5` | slot da riempire (da 1 a 5), una versione per slot |
+| `--versioni plesso,plesso,buche` | con tutte le sedi: la versione di ogni slot, nell'ordine degli slot (`equilibrato`, `plesso`, `buche`); senza, a turno equilibrato, plesso, buche |
 | `--sostituisci 4` | tra gli slot scelti, quelli già occupati che si possono sostituire |
 | `--minuti 60` | durata del calcolo |
 | `--uscita <file>` | file di uscita (di solito accanto al backup, con «-calcolo-lungo» nel nome) |

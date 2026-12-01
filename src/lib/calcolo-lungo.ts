@@ -58,6 +58,11 @@ export type LongRunRequest = {
   minutes: number;
   /** la sede in uso nel backup, o tutte le sedi insieme */
   scope: "sede" | "tutte";
+  /**
+   * con tutte le sedi insieme: la versione di ogni slot («equilibrato», «plesso», «buche»), nell'ordine degli slot dal
+   * più piccolo; la stessa può tornare in più slot. Senza, l'ordine fisso di `jointVersionPlan`.
+   */
+  versions?: string[];
 };
 
 /** Durate proposte: una sessione di Claude Code tiene un comando in esecuzione al massimo 2 ore. */
@@ -102,6 +107,7 @@ export function longRunCommand(req: LongRunRequest): string {
     `--sedi ${req.scope === "tutte" ? "tutte" : "sede"}`,
     `--modo ${req.mode === "improve" ? "migliora" : "da-zero"}`,
     `--slot ${slots.join(",")}`,
+    req.scope === "tutte" ? `--versioni ${requestPlan(req).map((v) => v.key).join(",")}` : "",
     replace.length ? `--sostituisci ${replace.join(",")}` : "",
     `--minuti ${req.minutes}`,
   ]
@@ -120,9 +126,13 @@ export function longRunMessage(
   backupName: string,
 ): string {
   const taken = occupiedSlots(data, req.scope);
+  const plan = req.scope === "tutte" ? requestPlan(req) : [];
   const slotText = [...req.slots]
     .sort((a, b) => a - b)
-    .map((n) => (taken.has(n) ? `${n} (sostituisce «${taken.get(n)}»)` : String(n)))
+    .map((n, i) => {
+      const notes = [plan[i]?.short, taken.has(n) ? `sostituisce «${taken.get(n)}»` : ""].filter(Boolean);
+      return notes.length ? `${n} (${notes.join(", ")})` : String(n);
+    })
     .join(", ");
   const others = req.slots.length < SAVE_SLOTS.length ? "; gli altri restano come sono" : "";
   const duration = durationText(req.minutes);
@@ -176,6 +186,14 @@ export function requestProblems(data: PersistedData, req: LongRunRequest): strin
       out.push(`Lo slot ${n} è quello in uso nell’app${all ? " in una delle sedi" : ""}: non si sostituisce da qui.`);
     } else if (taken.has(n) && !req.replace.includes(n)) {
       out.push(`Lo slot ${n} è occupato da «${taken.get(n)}» e la richiesta non dice di sostituirlo.`);
+    }
+  }
+  if (all && req.versions) {
+    if (req.versions.length !== req.slots.length) out.push("Le versioni scelte non sono tante quanti gli slot.");
+    for (const k of req.versions) {
+      if (!INSIEME_VERSIONI.some((v) => v.key === k)) {
+        out.push(`Versione «${k}» sconosciuta: si usano ${INSIEME_VERSIONI.map((v) => v.key).join(", ")}.`);
+      }
     }
   }
   if (!(req.minutes > 0)) out.push("Durata non valida.");
@@ -412,19 +430,29 @@ export function jointVersionPlan(k: number): InsiemeVersione[] {
   return Array.from({ length: k }, (_, i) => INSIEME_VERSIONI.find((v) => v.key === order[i % order.length])!);
 }
 
-/** Tutte le sedi insieme: le migliori di ogni versione, diverse tra loro, nell'ordine del piano. */
-export function pickJointVersions(cands: JointCandidate[], plan: InsiemeVersione[]): JointCandidate[] {
+/** Le versioni della richiesta, una per slot dal più piccolo: quelle scelte o, senza scelta, l'ordine fisso. */
+export function requestPlan(req: Pick<LongRunRequest, "slots" | "versions">): InsiemeVersione[] {
+  const fixed = jointVersionPlan(req.slots.length);
+  return fixed.map((v, i) => INSIEME_VERSIONI.find((x) => x.key === req.versions?.[i]) ?? v);
+}
+
+/**
+ * Tutte le sedi insieme: le migliori di ogni versione, diverse tra loro, al posto del piano (una per slot); dove non
+ * ce n'è una diversa dalle altre, `undefined` e lo slot resta com'è.
+ */
+export function pickJointVersions(cands: JointCandidate[], plan: InsiemeVersione[]): (JointCandidate | undefined)[] {
   const out: JointCandidate[] = [];
   for (const v of INSIEME_VERSIONI) {
     const want = plan.filter((x) => x.key === v.key).length;
     if (!want) continue;
     out.push(...pickVersions(cands.filter((c) => c.versione === v.key), want));
   }
-  // nell'ordine del piano, senza due orari identici
-  const ordered: JointCandidate[] = [];
+  // al posto del piano, senza due orari identici
+  const ordered: (JointCandidate | undefined)[] = [];
   for (const v of plan) {
     const next = out.find((c) => c.versione === v.key && !ordered.includes(c));
-    if (next && ordered.every((x) => lessonDistance(x.lessons, next.lessons) > 0)) ordered.push(next);
+    const ok = next && ordered.every((x) => !x || lessonDistance(x.lessons, next.lessons) > 0);
+    ordered.push(ok ? next : undefined);
   }
   return ordered;
 }

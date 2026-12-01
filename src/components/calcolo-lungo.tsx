@@ -10,6 +10,7 @@ import { todayIso } from "@/lib/dates";
 import { activeSlotOf, SAVE_SLOTS } from "@/lib/saved-timetables";
 import {
   durationText,
+  jointVersionPlan,
   LONG_RUN_MINUTES,
   longRunMessage,
   occupiedSlots,
@@ -19,7 +20,8 @@ import {
 import type { SolveMode } from "@/lib/timetable-solver";
 import { cn } from "@/lib/utils";
 import { allSedi, sedeAsData, sedeName } from "@/lib/sedi";
-import { canBuildTogether } from "@/lib/sedi-insieme";
+import { canBuildTogether, INSIEME_VERSIONI } from "@/lib/sedi-insieme";
+import { NativeSelect } from "@/components/ui/native-select";
 import { builtLessonTest } from "@/lib/svuota";
 
 /** La repository di questa app: l'assistente la apre e vi trova il programma e le istruzioni (CALCOLO-LUNGO.md). */
@@ -51,14 +53,20 @@ export function CalcoloLungo() {
   const [picked, setPicked] = useState<number[] | null>(null);
   const chosen = (picked ?? SAVE_SLOTS.filter((n) => !taken.has(n))).filter((n) => !inUse.has(n));
   const [message, setMessage] = useState<string | null>(null);
+  // tutte le sedi: la versione scelta per ogni slot; senza scelta, l'ordine fisso (equilibrato, plesso, buche…)
+  const [versionPick, setVersionPick] = useState<Record<number, string>>({});
+  const sortedSlots = [...chosen].sort((a, b) => a - b);
+  const fixedPlan = jointVersionPlan(sortedSlots.length);
+  const versionOf = (n: number) => versionPick[n] ?? fixedPlan[sortedSlots.indexOf(n)]?.key ?? "equilibrato";
 
   const effectiveMode: SolveMode = canImprove ? mode : "scratch";
   const request: LongRunRequest = {
     mode: effectiveMode,
-    slots: [...chosen].sort((a, b) => a - b),
+    slots: sortedSlots,
     replace: chosen.filter((n) => taken.has(n)),
     minutes,
     scope,
+    ...(scope === "tutte" ? { versions: sortedSlots.map(versionOf) } : {}),
   };
   const problems = requestProblems(data, request);
 
@@ -132,8 +140,9 @@ export function CalcoloLungo() {
             )}
             {scope === "tutte" && (
               <p className="mt-1 text-[13px] text-muted-foreground">
-                Le versioni, una per slot, sono quelle di «Tutte le sedi insieme»: equilibrato, giorni in un plesso,
-                meno ore buche. Vanno nello stesso slot di ogni sede.
+                Le versioni sono quelle di «Tutte le sedi insieme»: accanto a ogni slot scegli quale (equilibrato,
+                giorni in un plesso, meno ore buche). La stessa può andare in più slot: escono orari diversi tra loro.
+                Ogni versione va nello stesso slot di ogni sede.
               </p>
             )}
           </Field>
@@ -158,28 +167,48 @@ export function CalcoloLungo() {
             {SAVE_SLOTS.map((n) => {
               const used = inUse.has(n);
               const name = taken.get(n);
+              // al telefono l'elenco va sotto lo slot, attaccato a lui e staccato dal successivo
+              const pickVersion = scope === "tutte" && !used && chosen.includes(n);
               return (
-                <label
-                  key={n}
-                  className={cn(
-                    "flex min-h-10 items-center gap-3 text-sm",
-                    used ? "text-muted-foreground" : "cursor-pointer",
+                <div key={n} className="flex flex-wrap items-center gap-x-3">
+                  <label
+                    className={cn(
+                      "flex min-h-10 items-center gap-3 text-sm",
+                      used ? "text-muted-foreground" : "cursor-pointer",
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      className="size-4 shrink-0 accent-primary"
+                      checked={chosen.includes(n)}
+                      disabled={used}
+                      onChange={() => toggle(n)}
+                    />
+                    <span>
+                      <span className="font-medium text-foreground">Slot {n}</span>
+                      {" · "}
+                      {used ? "in uso nell’app, non si tocca" : name ? `«${name}»` : "libero"}
+                      {!used && name && chosen.includes(n) && <span className="text-warning"> · si sostituisce</span>}
+                    </span>
+                  </label>
+                  {pickVersion && (
+                    <NativeSelect
+                      aria-label={`Versione per lo slot ${n}`}
+                      className="mb-2 ml-7 h-9 w-auto min-w-44 leading-9 sm:mb-0 sm:ml-auto"
+                      value={versionOf(n)}
+                      onChange={(e) => {
+                        setMessage(null);
+                        setVersionPick({ ...versionPick, [n]: e.target.value });
+                      }}
+                    >
+                      {INSIEME_VERSIONI.map((v) => (
+                        <option key={v.key} value={v.key}>
+                          {v.short}
+                        </option>
+                      ))}
+                    </NativeSelect>
                   )}
-                >
-                  <input
-                    type="checkbox"
-                    className="size-4 shrink-0 accent-primary"
-                    checked={chosen.includes(n)}
-                    disabled={used}
-                    onChange={() => toggle(n)}
-                  />
-                  <span>
-                    <span className="font-medium text-foreground">Slot {n}</span>
-                    {" · "}
-                    {used ? "in uso nell’app, non si tocca" : name ? `«${name}»` : "libero"}
-                    {!used && name && chosen.includes(n) && <span className="text-warning"> · si sostituisce</span>}
-                  </span>
-                </label>
+                </div>
               );
             })}
           </div>

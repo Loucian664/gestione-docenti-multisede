@@ -15,8 +15,8 @@ import {
   durationText,
   isComplete,
   jointCandidateOf,
-  jointVersionPlan,
   pickJointVersions,
+  requestPlan,
   pickVersions,
   reportLine,
   requestProblems,
@@ -118,6 +118,7 @@ function parseArgs(argv: string[]): Args {
       replace: numbers(get("sostituisci")),
       minutes,
       scope: sedi,
+      versions: get("versioni")?.split(",").map((x) => x.trim()).filter(Boolean),
     },
     runSeconds: Number(get("corsa") ?? 120),
     workers: Number(get("processi") ?? Math.max(1, availableParallelism() - 1)),
@@ -147,7 +148,7 @@ export async function main(argv: string[], bundle: string): Promise<void> {
   // come in Costruisci: la sede in uso con le ore nelle altre sedi come ×, oppure tutte le sedi in un problema solo
   const view = withOtherSedi(data);
   const built = all ? buildInsieme(data) : null;
-  const plan = all ? jointVersionPlan(slots.length) : [];
+  const plan = all ? requestPlan(args.request) : [];
   const weights = all
     ? INSIEME_VERSIONI.filter((v) => plan.some((p) => p.key === v.key)).map((v) => ({ key: v.key, mixedW: v.mixedW }))
     : null;
@@ -177,11 +178,13 @@ export async function main(argv: string[], bundle: string): Promise<void> {
     let out: PersistedData;
     let lines: string[];
     if (all) {
-      const versions = pickJointVersions(jointPool, plan);
-      if (versions.length === 0) return null;
-      const placed = versions.map((v, i) => ({
-        n: ordered[i]!,
-        name: `Calcolo lungo ${i + 1} di ${versions.length} · ${INSIEME_VERSIONI.find((x) => x.key === v.versione)!.short}`,
+      // ogni versione nel suo slot; se di una non ce n'è una diversa dalle altre, quello slot resta com'è
+      const found = pickJointVersions(jointPool, plan).flatMap((v, i) => (v ? [{ v, n: ordered[i]! }] : []));
+      if (found.length === 0) return null;
+      const versions = found.map((x) => x.v);
+      const placed = found.map(({ v, n }, i) => ({
+        n,
+        name: `Calcolo lungo ${i + 1} di ${found.length} · ${INSIEME_VERSIONI.find((x) => x.key === v.versione)!.short}`,
         parts: v.parts,
       }));
       out = withJointVersions(data, placed);

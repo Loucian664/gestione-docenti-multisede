@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   jointVersionPlan,
+  pickJointVersions,
+  requestPlan,
   withJointVersions,
   candidateOf,
   durationText,
@@ -16,6 +18,7 @@ import {
   requestProblems,
   withVersions,
   type Candidate,
+  type JointCandidate,
   type LongRunRequest,
 } from "./calcolo-lungo.ts";
 import { applyOrganicoFixes, buildSeed } from "./seed.ts";
@@ -139,7 +142,8 @@ describe("calcolo lungo: tutte le sedi insieme", () => {
     assert.deepEqual(requestProblems(data, req({ slots: [3], scope: "sede" })), []);
     const text = longRunMessage(data, req({ scope: "tutte" }), "U/r", "b.json");
     assert.match(text, /Sedi: tutte insieme \(.*\); ogni versione va nello stesso slot di ogni sede\./);
-    assert.match(text, /--sedi tutte --modo da-zero --slot 3,4 --minuti 60/);
+    assert.match(text, /--sedi tutte --modo da-zero --slot 3,4 --versioni equilibrato,plesso --minuti 60/);
+    assert.match(text, /Slot: 3 \(equilibrato, sostituisce «Prova B, Sede B \(esempio\)»\), 4 \(giorni in un plesso\);/);
   });
 
   it("le versioni: equilibrato, poi giorni in un plesso, meno ore buche", () => {
@@ -147,6 +151,39 @@ describe("calcolo lungo: tutte le sedi insieme", () => {
       jointVersionPlan(4).map((v) => v.key),
       ["equilibrato", "plesso", "buche", "equilibrato"],
     );
+    assert.deepEqual(
+      requestPlan({ slots: [2, 4, 5] }).map((v) => v.key),
+      ["equilibrato", "plesso", "buche"],
+    );
+  });
+
+  it("la versione si sceglie slot per slot, anche la stessa in tutti", () => {
+    const data = seed();
+    const all = req({ slots: [1, 2, 3], scope: "tutte", versions: ["plesso", "plesso", "plesso"] });
+    assert.deepEqual(requestProblems(data, all), []);
+    assert.deepEqual(requestPlan(all).map((v) => v.key), ["plesso", "plesso", "plesso"]);
+    const text = longRunMessage(data, all, "U/r", "b.json");
+    assert.match(text, /--slot 1,2,3 --versioni plesso,plesso,plesso --minuti 60/);
+    assert.match(text, /Slot: 1 \(giorni in un plesso\), 2 \(giorni in un plesso\), 3 \(giorni in un plesso\);/);
+    assert.ok(requestProblems(data, req({ scope: "tutte", versions: ["plesso"] })).some((p) => /tante quanti gli slot/.test(p)));
+    assert.ok(requestProblems(data, req({ scope: "tutte", versions: ["plesso", "boh"] })).some((p) => /«boh» sconosciuta/.test(p)));
+    // con la sede in uso le versioni non ci sono
+    assert.doesNotMatch(longRunMessage(data, req(), "U/r", "b.json"), /--versioni/);
+  });
+
+  it("ogni versione nel suo slot: se una manca, lo slot resta vuoto e le altre non scorrono", () => {
+    const lesson = (i: number, day: number): TimetableSlot =>
+      ({ id: `s${i}`, day, periodId: `p${i}`, classId: "c", teacherId: "t", subject: "X" }) as TimetableSlot;
+    const report = (soft: number) =>
+      ({ lessons: 10, lessonsExpected: 10, score: { hard: 0, pen: 0, soft }, hard: { conflicts: [] } }) as unknown as TimetableReport;
+    const cand = (versione: JointCandidate["versione"], day: number, soft: number): JointCandidate => {
+      const lessons = Array.from({ length: 10 }, (_, i) => lesson(i, i < 5 ? day : 1));
+      return { versione, parts: {}, report: report(soft), lessons };
+    };
+    const b1 = cand("buche", 2, 1);
+    const b2 = cand("buche", 3, 2);
+    const plan = requestPlan({ slots: [1, 2, 3], versions: ["plesso", "buche", "buche"] });
+    assert.deepEqual(pickJointVersions([b2, b1], plan), [undefined, b1, b2]);
   });
 
   it("ogni versione va nello stesso slot di ogni sede, con lo stesso codice", () => {

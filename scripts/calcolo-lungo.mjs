@@ -1,6 +1,6 @@
 // Calcolo lungo dell'orario (istruzioni: CALCOLO-LUNGO.md).
 // Uso: node scripts/calcolo-lungo.mjs --backup <file.json> --sedi sede|tutte --modo da-zero|migliora --slot 3,4,5
-//        --minuti 60 [--sostituisci 4] [--uscita <file.json>] [--corsa 120] [--processi 3] [--salva-ogni 5]
+//        --minuti 60 [--versioni plesso,plesso,buche] [--sostituisci 4] [--uscita <file.json>] [--corsa 120] [--processi 3] [--salva-ogni 5]
 // Il file di uscita si scrive ogni 5 minuti e quando il programma viene fermato (le versioni migliori trovate finora).
 // Compila il motore dell'app (src/lib) in un file solo e lo fa girare in più processi. Prima controlla la versione
 // di Node (package.json, voce «engines»).
